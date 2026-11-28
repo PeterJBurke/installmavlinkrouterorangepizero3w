@@ -1,6 +1,6 @@
 # Handoff — state of play
 
-Last updated: 2026-11-11 — **the next session starts with a fresh context window; read START HERE first.** Written so a fresh session (or a future you) can pick up
+Last updated: 2026-11-28 ~19:35 UTC — **the next session starts with a fresh context window; read START HERE first** (newest item: "RESUME HERE — magnetic field survey"). Written so a fresh session (or a future you) can pick up
 without re-deriving anything.
 
 ---
@@ -10,7 +10,488 @@ without re-deriving anything.
 Everything a new session needs, in one place. Older sections below are history
 and evidence; this section is the current truth.
 
+**Most recent work (2026-11-12 ~00:20-00:50 UTC): the camera "all white"
+problem re-examined from the flight video — it is NOT just clipping; see
+"Camera white-outs re-examined" below, which corrects the 11 Nov overexposure
+section. Before that (2026-11-11 ~20:50): two autonomous GUIDED flights in the
+20 ft netted cage — see "Cage flights". The camera in sunlight is still the
+open item for the 2026-11-12 morning lecture.**
+
+### RESUME HERE — magnetic field survey, mission uploaded, user flies 2026-11-29 (updated 2026-11-28 ~19:40 UTC)
+
+**What the user wants:** map the magnetic field (onboard compass) from ground
+level up to where it stops changing, inside the geofence volume, by flying an
+autonomous waypoint mission and analysing the log afterwards. They do NOT want
+hand surveying, and do NOT want Claude Code running during the flight.
+
+**Agreed sequence (user's decision, 2026-11-28):**
+1. User quits Claude Code before the flight.
+2. User flies the waypoint mission from Mission Planner.
+3. User downloads the `.bin` dataflash log over USB with Mission Planner.
+4. User pushes the `.bin` to this machine, into `~/magnet/`.
+5. User restarts Claude Code and asks for the analysis.
+
+**Mission status: UPLOADED to the controller 2026-11-28 ~19:30 UTC (user said
+"go ahead and upload"), NOT FLIGHT-TESTED, never simulated.** Controller
+accepted all 90 items (MISSION_ACK 0) and the read-back matches on every
+command, coordinate, altitude, hold time, speed and yaw. Read-back differences
+are how ArduPilot reports unused fields, not changes to the flight: DO commands
+come back as frame 0, LOITER_TIME param3 and LAND param4 come back as 1.
+Fence polygon was re-read before the upload and is unchanged. The mission that
+was on the controller just before the upload (5 items, waypoints slightly
+different from the earlier backup — edited by someone in between) is saved as
+`previous_mission_2026-11-28_before_upload.waypoints`.
+**Gotcha found:** Mission Planner was connected as sysid 255 / compid 190; a
+script using the same IDs got NO replies to mission or parameter requests. Use
+`source_system=250, source_component=1` and `MAVLINK20=1` (needed for the
+fence, mission_type 1). Mission Planner's Plan screen still shows the old
+mission until the user presses Read.
+
+**Files in `~/magnet/`:**
+* `magsurvey.waypoints` — the mission, QGC WPL 110, 90 items.
+* `make_mission.py` — generator (run with `~/dronefly-env/bin/python3`); edit
+  the constants at the top to change layers, lanes, speed or fence inset.
+* `magsurvey_mission.png` — picture of the mission (top view + side view).
+* `previous_mission_2026-11-28.waypoints` — backup of the mission that was on
+  the controller.
+
+**Mission profile (about 10 min estimated, user budgets 15 min of flight):**
+takeoff to 10 m -> corner A -> one clockwise 360 deg spin in three 120 deg steps
+(reference field) -> six layers flown top-down at 10, 7, 5, 3.5, 2.5, 1.5 m,
+each three 12.4 m lanes spaced 2.7 m, 0.75 m/s, 2 s stop at each lane end ->
+centre at 1.5 m -> climb to 10 m -> LAND at centre (0.5 m/s all the way, a
+continuous vertical profile). Survey box 12.4 m x 5.4 m, every waypoint at
+least 3.0 m inside the fence polygon. Heading held at 322 deg by a
+CONDITION_YAW after every waypoint (no controller parameters were changed);
+whether that holds heading on firmware 4.7.0 is UNVERIFIED.
+
+**Read from the controller 2026-11-28 (read-only, nothing changed on the FC):**
+* ArduCopter 4.7.0 (renamed params: `WP_SPD`=10, `WP_SPD_UP`=2.5, `WP_SPD_DN`=1.5,
+  `WP_RADIUS_M`=2, `LAND_SPD_MS`=0.5, `LAND_ALT_LOW_M`=10, `RTL_ALT_M`=7).
+* Fence: `FENCE_ENABLE`=1, `FENCE_TYPE`=5 (alt max + polygon), `FENCE_ACTION`=2
+  (always land), `FENCE_ALT_MAX`=25, `FENCE_MARGIN`=2. Polygon, 4 vertices:
+  33.6442558,-117.8399113 / 33.6441240,-117.8397913 /
+  33.6441865,-117.8396887 / 33.6443194,-117.8398154
+  (about 18.6 m x 11.6 m, 216 m2, long axis 143/323 deg).
+* Compass: one external compass in use, `COMPASS_MOTCT`=0 (no motor
+  compensation), `EK3_SRC1_YAW`=1 (compass), `EK3_SRC1_POSZ`=1 (baro), no
+  rangefinder. `LOG_BITMASK`=180222 includes compass; `LOG_DISARMED`=0, so
+  logging only while armed.
+* Flight modes on channel 6: RTL / Stabilize / Loiter — **AUTO is not on the
+  transmitter switch**; it must be set from Mission Planner.
+* Battery 2S, `BATT_ARM_VOLT`=7.3, battery failsafe still disabled, current
+  sensor still uncalibrated (use voltage only).
+* At the time of reading the drone was about 1 km from the fence (not at the
+  site), GPS 8 sats, HDOP 2.4.
+
+**Field checklist given to the user:** charged battery; place drone near corner
+A (north end of the box, 33.6442802,-117.8398196) at least 3 m inside the fence;
+wait for a solid GPS fix (suggested 12+ sats, HDOP < 1.2); pilot on the sticks
+with the mode switch on Loiter; arm in Loiter, set AUTO from Mission Planner,
+raise throttle to mid; abort by switching out of AUTO; suggested abort voltage
+7.0 V (Claude's suggestion, not a measured limit).
+
+**Analysis to do when the `.bin` arrives in `~/magnet/`:** from MAG, ATT,
+POS/GPS, BARO, CTUN and BAT messages compute field magnitude |B| and dip angle
+(angle between the field and gravity — both independent of the compass
+heading); estimate and remove the motor effect by regressing against throttle;
+use the 10 m spin to check compass offsets; plot |B| and dip against height and
+a map per layer; report the height above which the field is within about 2% of
+the 10 m reference. Compare with the World Magnetic Model value for the site
+(look it up; roughly 0.46 gauss, 58 deg dip was quoted from memory).
+matplotlib is not installed in `dronefly-env`; the plot was made from a
+throw-away venv (do not pip install into the tutorial environments).
+
+**Also done this session — Claude Code backup to GitHub:** `~/.claude` is now a
+git repo pushed to the PRIVATE repo `github.com/PeterJBurke/claude-backup`
+(session transcripts, memory, settings, skills; credentials excluded by a
+whitelist `.gitignore`). Update it with `~/.claude/backup.sh`. Its README is
+the recover-from-scratch tutorial. The user's instruction: back up only the
+Claude material; do not change the student tutorials or the directory
+structure of this machine.
+
+**Reply style the user asked for (twice):** succinct — a few lines, not a page.
+
+### RESUME HERE — powered down for a battery swap 2026-11-12 ~22:32 UTC
+
+**Do these first after the Pi boots (nothing below survives a power cycle
+except the stream config):**
+
+1. **Camera settings are lost.** Reapply:
+   `~/camstream/exposure.sh sun` then
+   `v4l2-ctl -d /dev/video0 -c brightness=-64 -c gamma=72 -c backlight_compensation=0`
+2. **Check the RTSP stream is not frozen** (known after-boot fault): grab two
+   frames 3 s apart from `rtsp://127.0.0.1:8554/cam`; if identical,
+   `sudo systemctl restart camstream-rtsp`, then redo step 1.
+3. **Check Wi-Fi after the antenna fix:** `iw dev wlan0 link` — expect about
+   -30 to -50 dBm, 300+ Mbit/s on 5805 MHz. If it is back near -70, the
+   antenna moved during the battery swap.
+4. **Restart the flight monitor** (run in background; 40 min; read-only):
+   `python3 ~/netaudit/flightmon2.py ~/netaudit/fm2_$(date -u +%Y%m%d_%H%M%S).csv 2400`
+   (add a third argument `something.mkv` to also record the stream).
+5. `tailscale status | grep surfacepro` — want `direct` (laptop on the phone
+   hotspot; on UCI Mobile it can only relay).
+
+**State of the investigation (details in the sections just below):**
+* Wi-Fi dropouts: FIXED by the antenna adjustment, verified in two flights.
+* Stream: 640x480, 15 fps, 500 kbit/s (persists in `mediamtx.yml`).
+* Remaining problem: short Starlink blips stall the TCP video for 6–25 s;
+  Mission Planner then played the backlog without skipping, so delay piled
+  up (47 s by flight #3).
+* **Fix under test:** user changed Mission Planner's GStreamer line at
+  ~22:30 UTC to end `appsink name=outsink sync=false max-buffers=1
+  drop=true` (copy in `~/inbox/mp_pipeline_live.txt`). MP reconnected
+  22:30:23. **NOT yet flown** — the battery swap came first. Next flight:
+  ask whether the picture stays near live and whether it skips forward
+  after a blip (that is the wanted behaviour). If delay still accumulates,
+  the fallback is `~/camstream/mode.sh h264` (UDP push; user declined it
+  once, before the evidence).
+* Reply style: **one screen per reply, the user cannot scroll.** Do not
+  chat with the user mid-flight (each turn uploads ~1.5 MB on the same link).
+
+### Session 2026-11-13 ~00:12–00:16 UTC — new context window, "something fun" pending (nothing changed, nothing sent to the FC)
+
+Short session; no FC commands, no parameter reads or writes, no config edits.
+
+* **User tried to enable skip-permissions by typing the flag as a prompt**
+  (with an en dash). It is a launch flag: `claude --dangerously-skip-permissions`
+  (two plain hyphens; add `--continue` to resume). Whether the user relaunched
+  is not known.
+* **User asked for "something fun" with the drone in the 20 ft netted cage,
+  then said "hold that thought".** Five ideas were offered; no choice made yet:
+  1. Buzzer jukebox, props off (new tune via the PLAY_TUNE recipe).
+  2. Camera hop: ~1 m hover, slow 360° yaw, frames stitched into a panorama.
+  3. Spoken-style preflight report from live telemetry, with buzzer beeps.
+  4. Dance: hover with yaw wiggles and ±30 cm bobs, timed to a buzzer tune
+     (recommended).
+  5. 1.5 m box at 1 m altitude (needs a solid position source).
+* **Two questions asked and NOT yet answered:** which idea, and what the
+  aircraft uses for position hold in the cage. (The 12 Nov 23:06 flight
+  showed 27–29 sats, so GPS probably works there — not confirmed with the
+  user.) Do not fly #2/#4/#5 before that answer.
+* Battery failsafe warning was raised once this session (per the "once per
+  session" rule above).
+* **Live state 00:14 UTC (read-only):** up 1 h 17 min; `mavlink-router`,
+  `camstream-rtsp`, `tailscaled` all active; Wi-Fi `dishy` **-35 dBm**,
+  433/390 Mbit/s, now on **5240 MHz** (was 5805 MHz in the checklist above —
+  channel changed, signal still good); no client on TCP 5678; no flight
+  watcher running. Battery voltage not read this session (last: 7.82 V at
+  ~23:40 UTC on 12 Nov). Camera settings and stream-freeze check from the
+  RESUME HERE list were not re-verified this session.
+* `docs/HANDOFF.md` has a large uncommitted diff (this section plus the
+  12 Nov sections). Not committed or pushed — the user has not asked.
+
+### Session 2026-11-12 ~23:05 – 2026-11-13 ~00:10 UTC — one hop logged, remote-flight network test (nothing changed on the FC)
+
+User in the lecture hall on `win11surfacepro` (UCI Mobile); Pi on the drone
+behind Starlink. **No commands and no parameter writes were sent to the FC
+this session** — telemetry reads only.
+
+* **Flight logged 23:06:02–23:06:23 UTC (22 s):** armed STABILIZE at 8.05 V,
+  GUIDED to 2.1 m, LAND, disarmed. Min 7.78 V under load, 7.95 V after.
+  27–29 sats. Commanded by the user's side, not by this session and not by
+  `~/autoland/dronefly.py`. Log: `~/flightlogs/flight-20261112-230548.log`.
+  Only that one flight was captured (the watcher exits at first disarm).
+* **New tool: `~/flightlogs/watch.py <logfile>`** — read-only watcher (run
+  with `~/dronefly-env/bin/python`, in background). Logs voltage, altitude,
+  sats, mode changes and STATUSTEXT every 10 s while armed; exits at disarm
+  or after 25 min. Lighter than `~/netaudit/flightmon2.py`; no network data.
+* **FC text before arming:** `Terrain: clamping offset -40 to -30`. Not
+  investigated.
+* **Failsafes re-read ~23:40 UTC, still all off:** `BATT_FS_LOW_ACT 0`,
+  `BATT_FS_CRT_ACT 0`, `BATT_LOW_VOLT 6.1`, `BATT_CRT_VOLT 6.0`,
+  `FS_GCS_ENABLE 0` (`FS_GCS_TIMEOUT 5`), `FENCE_ENABLE 0`; `FS_THR_ENABLE 3`.
+  The user said the failsafes were done; the FC did not show it. The user
+  then said to ignore the safety warnings — raise once per session, not
+  every reply. `ARMING_CHECK` gave no reply to three param reads (unexplained).
+* **Network, drone side (Starlink):** 6 s test 30/30, avg 38 ms; 40 s test
+  **190/200 (5 % loss)**, 16–118 ms, avg 31 ms. Loss is intermittent;
+  whether it was scattered or one burst was not captured.
+* **Network, Pi to laptop:** `tailscale ping` 30/30, avg 45 ms, worst
+  ~126 ms, **every reply via DERP(lax)**, never direct (expected on UCI
+  Mobile). Plain ICMP to the laptop gets 0 replies — assumed Windows
+  firewall, not confirmed; use `tailscale ping` instead.
+* **No ground station was connected** during the tests: no client on TCP
+  5678, only the FC heartbeat on the link. The laptop-to-FC MAVLink path
+  from the lecture hall is therefore untested this session.
+* **Battery at last read:** 7.82 V (3.91 V/cell), disarmed, STABILIZE.
+* Still open from the section above: the Mission Planner `drop=true`
+  pipeline fix has not been confirmed in flight by this session.
+
+### Typing lag over SSH 2026-11-12 ~21:35–21:50 UTC — DERP relay, not Starlink (read-only, nothing changed)
+
+User reported ~0.5 s keystroke lag in the terminal. Laptop
+`win11surfacepro` (100.109.85.83) on **UCI Mobile**; Pi now directly on the
+Starlink Wi-Fi, SSID `dishy`, 5 GHz ch 161, `192.168.1.253` (not the GL-MT3000).
+
+**Verdict: Starlink and the Pi are fine. The laptop<->Pi tailnet path is stuck
+on the DERP `lax` relay; no direct connection forms.**
+
+* Relay latency, 60 `tailscale ping`s: median 50 ms, p90 73 ms, max **940 ms**,
+  1 lost. The spikes are the typing stalls.
+* Pi side (`tailscale netcheck`): UDP true, public IPv6 yes,
+  MappingVariesByDestIP **false**, behind Starlink CGNAT (98.97.x).
+* Laptop side (user ran netcheck on UCI Mobile): UDP true, **IPv6 no**,
+  MappingVariesByDestIP **true** (hard NAT, 128.195.x), DERP lax 12.6 ms.
+  Hard NAT + CGNAT + no IPv6 on the laptop = relay unavoidable on UCI Mobile.
+  (First guess "UCI blocks UDP" was WRONG — it does not.)
+* Starlink from the Pi: gateway 1.8 ms; 1.1.1.1 21 ms avg, 0/200 lost (one
+  earlier 30-packet burst lost 1–2); DERP lax 34 ms; api.anthropic.com TTFB
+  196 ms. Wi-Fi -64 dBm, 26–40 Mbit/s single stream, power save off.
+* Pi had booted ~2 min before the test (uptime 2 min at 21:35).
+* `ping` to 100.x addresses from the Pi always fails: tailscaled runs
+  `--tun=userspace-networking` (no tailscale0). Use `tailscale ping` instead.
+
+**Next step (in progress when written):** user is switching the laptop to
+**eduroam**. On reconnect, check from the Pi:
+`tailscale status | grep surfacepro` — want `direct`, not `relay "lax"` — and
+`tailscale ping 100.109.85.83`. If eduroam gives the laptop IPv6 or easier
+NAT, the link should go direct. Fallbacks: phone hotspot; or `mosh` (needs a
+Windows client, e.g. WSL) to hide relay spikes with local echo.
+
+**Result ~21:58 UTC: eduroam not set up on the laptop; user switched to a
+phone hotspot instead. Link went DIRECT over IPv6** (laptop on a cellular
+2600:383:: address -> Pi's Starlink IPv6). 39 pings: median 65 ms, p90 97 ms,
+max **190 ms**, 1 lost. Median is slightly higher than the relay (cellular
+hop) but the 940 ms spikes are gone; user reports typing lag is lower.
+Conclusion confirmed: UCI Mobile's hard NAT + no IPv6 forces the relay.
+
+**Flight on the hotspot (~22:00 UTC): video "SUPER laggy"** — still showed
+air footage seconds after landing; a second SSH window froze. Laptop link was
+direct but 50–380 ms and erratic (cellular). Inferred, not measured: hotspot
+dipped below the 1.5 Mbit/s stream, RTSP-over-TCP queued frames, SSH starved.
+**CHANGED: `~/camstream/mediamtx.yml` now 640x480, 15 fps, 500 kbit/s,
+bufsize 500k, keyint 15** (was 1280x720, 30 fps, 1500k; backup
+`mediamtx.yml.bak-720p1500k`; restore = copy back + `sudo systemctl restart
+camstream-rtsp`). Verified locally: 640x480, 15 fps, 511 kbit/s, ffmpeg CPU
+~36% (was ~100%). **Not yet viewed by the user in Mission Planner.** Camera
+left in `exposure.sh sun` (still washed out in sun: YAVG 238).
+
+**CORRECTION ~22:10 UTC — the hotspot was NOT the bottleneck.** User's
+laptop speedtest on the hotspot: 40 ms, 30 Mbit/s down. Measured from the Pi
+(8 MB POSTs to speed.cloudflare.com): **upload only 3.9 / 1.7 / 3.8 Mbit/s**,
+download 20.8 Mbit/s. So the Pi's UPLINK is the weak link: a 1.5 Mbit/s
+stream (bufsize 3000k bursts) sat at the edge of a 1.7–3.9 Mbit/s uplink.
+Not yet separated: Starlink Mini upload vs the Pi's Wi-Fi hop to `dishy`
+(-63 dBm, 1 stream; driver gives no retry counters). Test to do: laptop on
+`dishy` Wi-Fi, run a speedtest and read the UPLOAD figure; or check the
+Starlink app for obstructions. The 500 kbit/s stream is still the right fix.
+Journal for the flight window showed no Wi-Fi roam/disconnect events.
+
+**Camera look improved ~21:56 UTC:** on top of `exposure.sh sun`, set
+`brightness=-64 gamma=72 backlight_compensation=0` (v4l2-ctl; lost on power
+loss; NOT yet in exposure.sh). YAVG 216 -> 144; user: "much better".
+
+**Video stall audited ~21:59–22:01 UTC (480p/500k stream, hotspot, direct
+path) — UNRESOLVED, and it is NOT raw bandwidth.** Viewer's socket on the Pi
+(mediamtx -> tailscaled netstack, 127.0.0.1) had 571 KB unsent at 21:59:50,
+2.6 MB by 22:01:07; mediamtx dropped the viewer 22:01:11 ("write ... i/o
+timeout"). Meanwhile: laptop disco ping 50–110 ms with no loss, gateway and
+1.1.1.1 no loss, wlan0 TX only ~80 kbit/s, `tailscale ping --size` 64–1300
+all pass (no MTU black hole), service never restarted (up since 21:50:45).
+22:00:25 magicsock flipped the laptop path to the phone's IPv4 endpoint, later
+back to IPv6. So video bytes were not leaving tailscaled although the path was
+open. Suspects, unseparated: (a) tailscaled userspace netstack TCP stalling
+(it terminates the laptop's TCP; no /dev/net/tun on this kernel), (b) the
+laptop not reading (Mission Planner player), (c) loss on full-rate flows that
+single pings don't show. Next tests: view the same stream in VLC/ffplay on the
+laptop; try `mode.sh h264` (UDP RTP push, no TCP queue). Monitor CSVs:
+`~/netaudit/flightmon_*.csv` (col vid_queue_bytes = unsent video on the Pi).
+
+**POST-FLIGHT AUDIT, flight ~22:09:50–22:11 UTC — CAUSE FOUND: the Pi's
+Wi-Fi hop to the Starlink router (`dishy`, 5 GHz ch 161) drops out in
+flight.** Read-only 1 Hz monitor `~/netaudit/flightmon2.py` (new; column
+legend in its docstring), data `~/netaudit/fm2_20261112_220557.csv` (+ .mkv
+local recording of the stream). User: "SUPER laggy, even the mavlink
+commands". Evidence:
+* **Pings to the router 192.168.1.1 itself were LOST** (>1 s) at 22:10:19,
+  :33, :34, :36, :39 — zero lost in the 4 min 20 s before. Same seconds: dish
+  API unreachable, 1.1.1.1 lost, laptop disco ping lost. First hop = Wi-Fi.
+* 22:10:19–22:10:45 (~26 s): wlan0 TX fell from ~700 to ~70 kbit/s, tailscale
+  outbound ~40 kbit/s; video backlog on the Pi grew to 472 KB, then flushed
+  22:10:46–56 at 1.2–2.1 Mbit/s (laptop then plays ~25 s of stale video).
+* Wi-Fi degraded through the flight: signal -64 avg before, -67 during, -69
+  after (min -74); TX PHY rate median 60 -> 29 -> 15 Mbit/s (MCS 0), still
+  15 Mbit/s / -70 dBm after landing (drone had been rotated/moved).
+* NOT the cause: camera/encoder/mediamtx (local reader got a steady ~495
+  kbit/s all through), Pi CPU (tailscaled <=19%), Starlink (pop ping 22–26
+  ms, drop <=0.05, never obstructed), hotspot, MTU, tailscale relay (path
+  stayed direct IPv6; magicsock re-probed at 22:10:22 after the dropout).
+* The 21:59–22:01 stall was very likely the same thing (magicsock re-probe
+  at 22:00:25 fits) but the monitor then was too coarse to prove it.
+* Side note: each Claude Code turn uploads ~1.5 MB (3–4 Mbit/s for ~4 s seen
+  at 22:10:08) over the same Wi-Fi/Starlink uplink — avoid chatting with the
+  Pi's Claude session during a flight.
+* Fix is physical/RF, nothing changed yet: router closer / line of sight to
+  the cage, Pi antenna clear of battery/carbon/motors, or try 2.4 GHz.
+  Re-run flightmon2.py to verify (watch gw_ms LOST and txrate).
+
+**After the audit (~22:15 UTC) — where things stand:**
+* User: the Starlink router is only **a few feet** from the cage. Yet the Pi
+  reads **-70 to -72 dBm, MCS 0 (13.5 Mbit/s)** on 5 GHz. At that distance it
+  should be about -30 to -45 dBm ⇒ **antenna strongly suspected** (loose
+  u.FL, damaged, or shielded by battery/frame). User will adjust the antenna.
+  On "check": read `iw dev wlan0 link`; want about -50 dBm or better.
+* Rescan (22:14): `dishy` has **two radios** — 5 GHz BA:4F:CA:36:82:5A
+  5805 MHz signal 47%, and **2.4 GHz BA:4F:CA:26:82:5A 2437 MHz (ch 6)
+  signal 79%**. The Pi is on the 5 GHz one (NM profile `wififailsafe-dishy`,
+  band unset). Also seen: "DroneBridge for ESP32" 2412 MHz at 100%.
+* **Switch to 2.4 GHz is PREPARED BUT NOT DONE — user said "not yet".** Do
+  it only on the user's word "switch", drone on the ground:
+  `nmcli con modify wififailsafe-dishy 802-11-wireless.band bg` then
+  `nmcli con up wififailsafe-dishy` (undo: band `""`). Session freezes
+  5–20 s; small risk the hotspot failsafe fires if reconnect is slow. Not
+  checked whether nmcli needs sudo here.
+* Still in force: 480p/15 fps/500k stream; camera sun + brightness -64,
+  gamma 72 (lost on power cycle). Monitor flightmon2 runs until ~22:46 UTC
+  then exits by itself; restart it before the next flight.
+* View direction matters for the picture: shaded wall = good (26% clipped),
+  sunlit side = 69% clipped; one view showed lens glare/haze (sun on lens).
+* HANDOFF.md has uncommitted changes from today (user has not asked to commit).
+
+**Antenna adjusted ~22:17 UTC — Wi-Fi FIXED on 5 GHz:** -70 dBm / 13.5
+Mbit/s -> **-46 dBm / 390 Mbit/s** (later -34 dBm), router ping 1.4 ms, no
+loss. 2.4 GHz switch no longer needed (still not done). NOT yet verified in
+flight.
+
+**SSH session dropped again 22:19:56 UTC (user reconnected 22:20:18) —
+this one is NOT the Pi's Wi-Fi; cause unresolved.** In the 60 s before:
+signal -45..-51 dBm, 390 Mbit/s, router pings 0 lost, laptop disco pings
+50–106 ms 0 lost, path direct IPv6. tailscaled log: "terminating SSH
+session ... context canceled" (closed from the client side). What the log
+does show:
+* **Starlink itself drops pings in short bursts**: dish pop-ping drop rate
+  >=0.2 in 16 of 787 s (e.g. 22:17:53–54 0.45–0.50, 22:18:44–45 0.25,
+  22:20:12–13 0.45–0.50), with matching 1.1.1.1 losses. Never "obstructed".
+* Laptop pings lost 22:14:31–39 (5 in a row; path flipped to the phone's
+  IPv4 at 22:14:37, back to IPv6 22:15:37) while the Pi's router pings were
+  fine ⇒ that burst was upstream of the Pi (Starlink or cellular).
+* Recurring signature (also the 22:00 video stall): single pings pass again
+  within seconds, but an established TCP session through tailscaled (SSH,
+  RTSP) stays stuck / dies. Suspect, unproven: tailscaled's userspace
+  netstack + Tailscale SSH recovering badly from short loss bursts; the
+  laptop's cellular side is the other candidate. Needs a packet capture
+  (`sudo tailscale debug capture`, not in sudoers) or a laptop-side log.
+* Mitigation for the user: run the Claude session inside tmux (already so —
+  session `claude`), so a dropped SSH only needs `tmux attach -t claude`.
+
+**POST-FLIGHT AUDIT #2, flight ~22:22:50–22:23:56 UTC (after the antenna
+fix).** Data: same CSV `~/netaudit/fm2_20261112_220557.csv`, rows from
+22:22:40. User's impression of this flight not yet given.
+* **Antenna fix HELD in flight:** router pings 0 lost of 69 (1.2–2 ms),
+  signal -28..-51 dBm, PHY 292–433 Mbit/s. Internet and laptop pings 0 lost.
+  The Wi-Fi dropout problem is solved.
+* **One 16 s video stall remained, 22:23:12–22:23:28 — NOT Wi-Fi.** Tailscale
+  outbound fell from ~580 to ~42 kbit/s; inbound from the laptop fell from
+  ~40 to 1–2 packets/s (i.e. only ping replies). Meanwhile router ping
+  1.3 ms, 1.1.1.1 ~25 ms, laptop disco ping 44–170 ms, none lost. Then
+  22:23:28–32 the backlog flushed at 2–4.4 Mbit/s (~1 MB) — laptop plays
+  stale video = "lag". mediamtx socket queue stayed 0 (backlog sat inside
+  tailscaled's netstack). Local reader got steady ~500 kbit/s throughout.
+* **Trigger:** Starlink dish reported pop-ping drop 0.25 at 22:23:14–15,
+  the start of the stall. A ~2 s uplink blip became a 16 s TCP stall.
+* Why recovery took 16 s is unproven: TCP retransmit backoff in tailscaled's
+  userspace netstack, or the laptop side (Windows Tailscale / cellular /
+  Mission Planner not reading). Path was asymmetric: Pi sends to the phone's
+  IPv4 endpoint 70.243.124.113:4557, receives over IPv6; magicsock flipped
+  to v4 at 22:22:37.
+* **Recommendation (user declined once at ~22:03, before this evidence):**
+  `mode.sh h264` = RTP over UDP pushed to the laptop — a blip then costs a
+  moment of broken picture, not seconds of delay. Note h264.env targets the
+  laptop's Tailscale IP; check it is 100.109.85.83 (Surface), sampler.sh
+  still names the ROG 100.123.80.42 as the MP laptop.
+
+**FLIGHT #3 (~22:26:30–22:27:40 UTC, same config) — user: "no freezes,
+video smooth, but delayed by longer than the length of the flight".**
+Explained by the log: ONE viewer session since 22:22:50 (never reconnected),
+and three stalls inside it, each starting at a Starlink blip: 22:23:13–28
+(16 s), 22:24:48–53 (6 s), 22:25:58–26:22 (25 s; dish drop 0.38–0.48 at
+22:25:59–26:00). ~47 s total. Each backlog was delivered late in a burst and
+**Mission Planner plays every frame in order, never skipping, so delay only
+accumulates.** Wi-Fi again clean (router pings 0 lost of 269, -28..-51 dBm).
+* MP's pipeline (`~/camstream/mp_pipeline.txt`) ends `appsink name=outsink
+  sync=false` — appsink default is unlimited queue, no dropping.
+* **Proposed laptop-side fix, Pi config untouched: `~/inbox/
+  mp_pipeline_live.txt`** = same pipeline + `max-buffers=1 drop=true` on the
+  appsink, so stale frames are discarded and the picture snaps back to live
+  after a blip. UNTESTED. Assumes the user's MP uses this pipeline string
+  (not confirmed today).
+* Zero-change workaround: reconnect video in MP right before takeoff.
+
+**User cannot scroll in this terminal — keep every reply to one screen.**
+
+### Network audit 2026-11-12 ~21:11–21:27 UTC — Starlink day, cage demo (read-only, nothing changed)
+
+**Read this before the 11 Nov audit below (the SSH typing-lag section above is newer).** Lecture
+demo ~23:10 UTC: user in the lecture hall, drone in the 20 ft cage. Uplink is a
+**Starlink Mini**, with the Pi on `GL-MT3000-e23` (2.4 GHz ch 6, 192.168.9.143).
+Running log + raw ping/dish files: `~/netaudit/audit_20261112/AUDIT_LOG.md`.
+
+**Verdict: the Pi is healthy; the GL-MT3000 path is the fault. Starlink itself
+is fine** (user's laptop directly on Starlink Wi-Fi: ~50 Mbit/s, 10 ms).
+
+* Board lost power 2–3 times in the hour (loose power lead): boots 20:28,
+  20:39, 21:02. All services returned each time. FC link clean (52 msg/s, 0
+  comm errors, 7.88 V, 25 sats). 46 °C.
+* **MT3000 deauthed the Pi twice, reason 6** (AP no longer considers the
+  station authenticated) at 21:23:46 and 21:24:18, after ~55 s in which every
+  NEW TCP connection failed (even to the dish on the LAN side) while an
+  already-running ping kept flowing. Reconnect <1 s, DHCP 2–9 s. Same family
+  as the 11 Nov AP-initiated deauths. The stall coincided with my speed tests,
+  which may have helped trigger it.
+* Through the MT3000: upload 0.7–3.5 Mbit/s (a paced 2 Mbit/s upload achieved
+  only 0.74 and pushed internet ping to p50 862 ms / p90 4 s while the router
+  itself stayed ~100 ms), download 0.1–0.3 Mbit/s, 1–4 % loss in short bursts.
+  720p video + telemetry needs 2.0 Mbit/s up.
+* **Correction made during the session:** I first blamed Starlink for the slow,
+  lossy far side. The user's direct laptop result shows the bad hop is the
+  MT3000 or MT3000↔Mini. Inference (not confirmed): the MT3000 is *repeating*
+  the Mini's Wi-Fi — it sits on ch 6 together with two hidden BSSIDs
+  (BA:4F:CA:46/66:82:5A) that are probably the Mini, and a repeater is forced
+  onto its upstream's channel. The user never answered cable-vs-Wi-Fi.
+* Air: `DroneBridge for ESP32` on ch 1 at 100 % beside the board; no 5 GHz
+  SSID from the MT3000. Pi link rate swings HE-MCS 0–9 at −46 dBm.
+* Dish local API works from the Pi without tools: grpc-web POST to
+  `http://192.168.100.1:9201/SpaceX.API.Device.Device/Handle`
+  (`req_status.bin` + `dishpoll.py` in the audit folder; field names decoded
+  from memory of the public proto — treat as probable). It reported: Mini
+  lying flat (elevation 89°, wants ~63° toward az −18), 9.8 % sky obstructed,
+  pop latency 19 ms. Real, but evidently not limiting at 50 Mbit/s.
+* Tailscale healthy; only `win11surfacepro` online, DERP-relayed (lax, briefly
+  sfo), 43–149 ms, never direct. `win11rogasus` offline 5 days —
+  **`sampler.sh` still pings it**, so the laptop columns in `health.csv` are
+  all `timeout` (not a fault; repoint if the Surface is now the MP laptop).
+* The user's SSH (Tailscale SSH from UCI mobile net) kept dropping; they moved
+  the laptop onto the cage LAN and run Claude inside `tmux new -s claude`
+  (`tmux attach -t claude` after a drop). A stale `claude` process from before
+  the drop may still be running.
+* Camera was all white during the audit (YAVG 241.6 on every frame) — see the
+  camera sections; the user did not want camera items in this audit.
+
+**Plan agreed (not yet done when this was written):** take the MT3000 out and
+put the Pi directly on the Starlink Mini Wi-Fi. Order matters:
+
+1. User adds `"StarlinkSSID|password"` to `/etc/wifi-failsafe.conf` (root-only;
+   user edits it, credentials never go through Claude; no commas between
+   entries) **while the MT3000 is still on**.
+2. `sudo reboot` so check_wifi loads it. Then power off the MT3000; laptop
+   joins Starlink Wi-Fi too.
+3. Traps: MT3000 off before step 1 ⇒ Pi joins `Burkephone` if on, else
+   `OPiRescue` hotspot after ~6 min. The Starlink SSID may be hidden —
+   check_wifi has no hidden-SSID handling, make it visible in the app. LAN IP
+   will change (probably 192.168.1.x); keep using 100.92.72.14.
+4. Then rerun the tests with LIGHT load (`tri.sh` in the audit folder pings
+   router / dish / internet together; paced upload with
+   `curl --limit-rate 250k`). The laptop's 50 Mbit/s does not prove the Pi's
+   weaker radio next to the ESP32 will match it.
+
+Offered, not done: drop video to the 640x480 preset (~0.8 Mbit/s) in
+`~/camstream/mediamtx.yml`.
+
 ### Snapshot 2026-11-11 18:07 UTC (verified live, nothing changed since 2 Nov)
+
+*(Superseded on the network side by the 20:00 audit below: the board rebooted
+again ~19:27 and the GL-MT3000 LAN is now 192.168.9.x.)*
 
 * Board rebooted 17:41, up 26 min, all services came back on their own:
   `mavlink-router` active, `camstream-rtsp` active (boot default), `camstream`
@@ -27,6 +508,271 @@ and evidence; this section is the current truth.
 * The only edit after the 2 Nov handoff was the tutorial footer date
   (Nov. 1 → Nov. 2) and a rebuild; no config changed.
 
+### Network audit 2026-11-11 ~20:00 UTC — "internet unstable" on GL-MT3000 (read-only, nothing changed)
+
+User reported an unstable connection while on `GL-MT3000-e23`. Audit of
+journald (NM, wpa_supplicant, tailscaled, kernel) plus a 60 s live ping test.
+**Conclusion: the fault is the GL-MT3000 and/or its uplink, not the Pi and not
+Tailscale.** The board rebooted ~19:27 real time (chrony stepped the clock
++4080 s at 19:28, so journal entries stamped 18:19–18:20 are really ~19:27).
+
+| UTC | event |
+|---|---|
+| ~19:27 | joins GL-MT3000 on ch 1, lease 192.168.**8**.143 |
+| 19:37:40 | AP deauths the Pi (reason 2) → fails over to `Burkephone` (10.101.196.25) |
+| 19:44:36 | phone drops the Pi (reason 1) → back on GL-MT3000, now ch 11, lease 192.168.**9**.143 |
+| 19:53:01–19:54:06 | Wi-Fi still associated but upstream dead: netcheck "UDP is blocked", control + DERP lax timeouts |
+| 19:55:05 | AP deauths again (reason 2); back 9 s later on ch 4 |
+| 19:58–20:01 | four more "UDP is blocked" netchecks with the link up; TCP resets/timeouts to control and DERP |
+
+* Every drop is a deauth **sent by the AP**, and it returns on a different
+  channel each time (1 → 11 → 4). Reading (inferred, router logs not seen): the
+  MT3000 is in repeater mode and its uplink keeps dropping/re-acquiring,
+  dragging its own AP with it.
+* The MT3000 LAN moved 192.168.8.x → **192.168.9.x** mid-session — GL.iNet does
+  this when the upstream is itself 192.168.8.x, so it probably hopped onto
+  another GL.iNet router (the MT6000?). Public IP 128.195.95.45 (UCI).
+  **The Pi's LAN address is now 192.168.9.143, router admin http://192.168.9.1.**
+* Live test 20:01: gateway 0% loss / 5 ms avg; 1.1.1.1 1.7% loss ⇒ loss is
+  upstream of the router.
+* Pi side is clean: −50 dBm, power save off, no aic8800 driver errors, 55 °C,
+  5.2 GB free. Only 3 APs visible on 2.4 GHz (`DroneBridge for ESP32` on ch 1
+  at full signal, right next to the board).
+* Tailscale healthy but everything remote is relayed via DERP lax (~15 ms):
+  campus NAT is hard (`MappingVariesByDestIP: true`). Only `win11surfacepro`
+  on the same LAN is direct (192.168.9.190). Each Wi-Fi drop forces a rebind,
+  which is what kills SSH and RTSP sessions.
+* Kernel `ping 100.x` from the Pi shows 100% loss — that is userspace
+  networking (no `tailscale0`, no `/dev/net/tun`), not a fault. Use
+  `tailscale ping`.
+* The one stint on `Burkephone` lasted only 6.5 min before the phone dropped
+  the Pi; cause unknown (hotspot switched off, idle timeout, or a real drop).
+
+Advice given to the user (none of it applied yet):
+
+1. Check the MT3000 admin page: repeater status + system log around 19:37,
+   19:53, 19:55 to confirm the uplink and why it drops.
+2. Give the MT3000 a steady uplink: Ethernet, or a 5 GHz repeater uplink
+   locked to one upstream network.
+3. Short term the user asked "should I just use my phone hotspot": yes as a
+   test, with the **laptop on the hotspot too** (otherwise laptop↔Pi goes via
+   DERP over cellular), and check the hotspot's turn-off-when-idle setting.
+   No config change needed — Burkephone already has priority 100. If it holds
+   30+ min, that confirms the router uplink as the cause.
+4. Offered, not done: lower Burkephone's priority below the routers so the
+   phone is last resort only (changes failsafe behaviour — needs the user's OK).
+
+### Camera overexposure 2026-11-11 ~20:20–20:40 UTC — "washed out / all white" in Mission Planner (NOT fixed; hardware limit)
+
+> **CORRECTED 2026-11-12 — read "Camera white-outs re-examined" further down.**
+> "No software fix / hardware limit" below was too strong. The all-white state
+> is a separate failure from ordinary overexposure, and the manual-exposure
+> rows in the table may have been taken while the camera was stuck in it.
+
+User reported the USB camera stream washed out outdoors, "sometimes all white,
+sometimes exposed properly", with a **lecture demo the morning of 2026-11-12**.
+**Conclusion: the camera (Arducam 1080P Low Light UC684) is healthy and its
+auto exposure works, but its shortest exposure is too long for anything in
+direct sun. There is no software fix.** Shaded scenes expose correctly; sunlit
+scenes clip to white whether or not the sun is behind the camera.
+
+Measured on the live RTSP stream (`ffmpeg ... -vf signalstats`, luma 0–255;
+~246 is this camera's white ceiling):
+
+| condition | YAVG | result |
+|---|---|---|
+| defaults, auto exposure, sunlit scene | 243 | almost all white |
+| manual, `exposure_time_absolute=1` (100 µs, the minimum), `gain=0`, `backlight_compensation=0` | 242 | no real change |
+| manual exposure 50 → 1 (50× less) | 245 → 242 | barely moves ⇒ many stops over |
+| `brightness=-64` | 178 | white turns grey, no detail returns (clipped at the sensor) |
+| gamma 72 / 300, contrast 64 | 176–241 | no detail recovered |
+| `power_line_frequency=0`, `exposure_dynamic_framerate=1` | 242 | no change |
+| direct capture MJPG 1080p / 640x480, YUYV 640x480 (service stopped) | 240–242 | same ⇒ not the encoder or the pipeline |
+| ffmpeg tone curve on a minimum-exposure frame | — | grey instead of white; nothing to recover |
+| gain/exposure "kicks", service restart, 6 s USB autosuspend then restart | 245 | no change ⇒ not a latched-up AE |
+| camera pointed **into** the sun | 245 | uniform white; only the lens-shading pattern visible |
+| turned so the sun is behind it, sunlit scene | 242 | still white |
+| one frame in transit showing a **shaded** building front | 200 | façade properly exposed, sunlit ground in the same frame blown |
+
+* The last row is the decisive one: shade works, sun does not. That matches the
+  user's "sometimes fine, sometimes white". A hand-over-lens test was
+  inconclusive (one 5 s sample dipped 245 → 225).
+* Kernel log clean: no USB disconnects, no uvc errors. Controls do respond
+  (`gain=50` makes it uniformly 246).
+* Foliage looked unusually pale in one frame — possibly no IR-cut filter.
+  Inference from one frame, not confirmed.
+* Not tried, deliberately: the camera's Sonix vendor extension units (XU GUIDs
+  `28f03370-…` 24 controls, `dddf7394-…` 8 controls) which can reach sensor
+  registers. The sensor's shortest shutter would gain under ~2 stops where 4+
+  are needed, and it risks upsetting the camera the day before a lecture.
+* USB reset not possible without the user: `/dev/bus/usb/001/002` is root-only
+  and `usbreset` is not in the passwordless sudo list.
+
+State left: all camera controls at defaults **except
+`backlight_compensation=0`** (default 1; made no visible difference; V4L2
+controls are not persisted, a replug/power cycle restores 1). Auto exposure on.
+`camstream-rtsp` running; it was stopped twice for ~10–20 s during the tests.
+`mediamtx.yml` unchanged. Test frames were in the Claude scratchpad (lost at
+reboot).
+
+Advice given to the user (user said a filter is not available):
+
+1. **Indoors (lecture hall)**: expected to just work — a room is far dimmer
+   than the shade it already handles. **Not yet verified indoors**; ask the
+   user to check Mission Planner inside before the lecture.
+2. **Outdoors**: aim only at a fully shaded scene with little or no sunlit
+   ground or sky in frame. Sun-behind-the-camera is not enough.
+3. Fallbacks: a different ordinary USB webcam (then change the
+   `/dev/v4l/by-id/...Arducam...` input path in `~/camstream/mediamtx.yml` and
+   restart `camstream-rtsp`), or black tape with a ~1 mm pinhole over the lens.
+   The proper fix is an ND filter (guess ND16–ND64) and possibly an IR-cut.
+
+Re-measure recipe:
+`ffmpeg -hide_banner -loglevel error -y -rtsp_transport tcp -i rtsp://127.0.0.1:8554/cam -frames:v 1 -vf "signalstats,metadata=print:file=st.txt" f.jpg; grep YAVG st.txt`
+— a well-exposed frame is roughly YAVG 90–160; ≥ 240 is blown.
+
+### Cage flights 2026-11-11 ~20:47–20:50 UTC — GUIDED takeoff / yaw / land, with video (WORKED)
+
+User flew in a **20 ft netted cage** (outdoors, by the deck) and asked for the
+flights directly; each was an explicit go-ahead. Both ran from the Pi through
+mavlink-router (`tcp:127.0.0.1:5678`) with pymavlink in `~/dronefly-env`.
+
+| | Flight 1 | Flight 2 |
+|---|---|---|
+| Script | `~/dronetest/hop90.py` | `~/dronetest/spin360.py` |
+| Sequence | takeoff 1.2 m → yaw 90° CW at 30°/s → LAND | takeoff 1.2 m → 360° CW at 15°/s → LAND, camera recorded |
+| Armed → disarmed | ~18 s | ~39 s |
+| Yaw result | 38° → 128°, exactly +90° | +360°, ended on 130° = start heading |
+| Altitude (reported) | peak +1.38 m, then ±5 cm | **rose to +1.98 m in the first quarter-turn**, then steady ~1.15–1.2 m |
+| Battery rest → min under load | 7.38 → 7.15 V | 7.36 → 7.06 V |
+
+* **Pre-flight state that was accepted:** GPS 3D fix, 23 sats, h_acc 0.75 m,
+  EKF flags 831, `EK3_SRC1_POSXY 3` (GPS), `EK3_SRC1_POSZ 1` (baro), no
+  rangefinder, no optical flow, `FENCE_ENABLE 0`, `FS_THR_ENABLE 3`,
+  `FS_GCS_ENABLE 0`, RC present (throttle low, mode switch on ch6).
+* **What the scripts do:** refuse to start unless disarmed, 3D fix, EKF
+  position OK, resting voltage ≥ 7.0 V and the altitude estimate wanders
+  < 0.3 m over 5 s. Then DO_SET_MODE GUIDED → ARM → NAV_TAKEOFF (each ack
+  checked). In flight they LAND on: climb > target + 0.8 m, voltage < 6.4 V,
+  unexpected disarm, or any exception; if the mode leaves GUIDED they stop
+  sending (pilot has taken over). Altitude guard is relative to the reading
+  captured at arming, not the raw baro value.
+* **360° turn:** `CONDITION_YAW` relative 360 would be a no-op, so
+  `spin360.py` sends four **absolute** targets (start+90/180/270/360, CW,
+  15°/s), issuing the next when within 10° of the current one. Motion was
+  continuous enough; total 24 s.
+* **Video:** `spin360.py` records by pulling the existing RTSP feed
+  (`ffmpeg -rtsp_transport tcp -i rtsp://127.0.0.1:8554/cam -c copy`), so the
+  camera service is not disturbed and Mission Planner can keep watching. It
+  aborts before arming if the file is not growing. Result:
+  `~/inbox/flight360_20261111_204944.mp4` (48 s, 1280x720 H.264, 8 MB; `.mkv`
+  original beside it). Picture is usable but overexposed in the sun (same
+  hardware limit as the section above).
+* **Unresolved observations:**
+  1. Flight 2 altitude excursion to +1.98 m was 2 cm under the 2.0 m abort
+     ceiling. Baro-only altitude, so real climb vs pressure blip is unknown —
+     check the video / the FC `.BIN` log. Consider a rangefinder, or a wider
+     margin only if the video shows it was not a real climb.
+  2. Flight 1 reported descent 1.2 m → 0.1 m in ~2.5 s after LAND. User has
+     not said whether the touchdown was hard.
+  3. Pack ended at ~7.26 V resting (2S, 3.63 V/cell). **Charge before the
+     next flight.** `BATT_FS_*_ACT` are still 0; the script's 6.4 V floor is
+     the only battery guard.
+* The older `~/dronetest/takeoff.py` (raw-socket MAVLink, Sept) still works
+  but the two scripts above supersede it for demos.
+
+### Camera white-outs re-examined 2026-11-12 ~00:20–00:50 UTC (corrects the 11 Nov section)
+
+User: "it seems more than clipping, sometimes it goes all white". Correct.
+
+**1. Flight video analysis** (`~/inbox/flight360_20261111_204944.mp4`, every
+frame through `signalstats`; camera in auto exposure throughout):
+
+| video time | phase | picture |
+|---|---|---|
+| 0–9.3 s | on the ground | solid white, YMIN 236 (even dark net lines gone) |
+| 9.4–22.6 s | climb, first part of turn | real picture + 13 white flashes of 0.03–0.7 s (one 2 s) |
+| 22.6–40.6 s | rest of turn | 18 s steady picture, no flashes, heavily washed (YAVG 233–242) |
+| 40.6–42.2 s | descent | picture, 2 short flashes |
+| 42.3–48 s | on the ground | solid white |
+
+* Flashes snap in within **one frame** (visible part-way down a frame — rolling
+  shutter) and out in 2–3. Darkest pixel jumps ~50 → ~236 in 1/30 s, so the
+  camera itself changes exposure/gain by a large factor; the scene did not.
+* At 17–20.5 s they recur every ~1.07 s, ~0.3 s each ⇒ looks like a control
+  loop hunting.
+* Good frames exist in sun: blue sky + net at 14–16 s, deck detail at 18 s.
+* **Working hypothesis (unproven):** when the scene is brighter than AE can
+  handle at its floor, the camera's AE overshoots into a fully saturated state
+  instead of settling; in flight it recovers and repeats, on the ground it
+  stays latched.
+
+**2. The RTSP stream was FROZEN after boot — separate fault, cause unknown.**
+~8–14 min after a power-up the stream served a stale image (a different view
+from what the camera saw; frames 4–9 s apart bit-identical) while
+`camstream-rtsp` reported `active`. This made a first control sweep look like
+"controls do nothing" (YAVG 100.5 for every setting). `sudo systemctl restart
+camstream-rtsp` fixed it. **Demo risk: if the picture looks stuck, restart the
+service.** Not yet reproduced or diagnosed (journal showed nothing; `dmesg`
+needs root).
+
+**3. Manual controls DO reach the sensor** (indoors, workshop lighting, after
+the restart; same result direct from `/dev/video0` and through RTSP). Unclipped
+desk patch, gain 0, `auto_exposure=1`:
+
+| `exposure_time_absolute` | 1 | 2 | 4 | 8 | 16 | 32 | 64 | 128 |
+|---|---|---|---|---|---|---|---|---|
+| patch YAVG | 66 | 70 | 78 | 91 | 114 | 146 | 189 | 238 |
+
+* Monotonic and repeatable (back to 1 ⇒ 66). Gain works: at exposure 4,
+  gain 0/25/50/100 ⇒ 78/112/146/214.
+* Exposure 1 does **not** flip to white ⇒ the minimum manual value is not
+  itself the white-out trigger.
+* **Real range is small:** 128 → 1 is nominally 128× but only ~17× in light;
+  below ~8 the control barely acts. The true shortest exposure is far longer
+  than the nominal 100 µs. So in direct sun a locked minimum exposure will
+  still be badly washed out (agrees with the 11 Nov sunlit reading of 242) —
+  the lock can only cure the flashing, not the overexposure.
+* Gotcha: `v4l2-ctl -c exposure_time_absolute=N -c auto_exposure=3` in one
+  call fails with "Permission denied" (exposure is inactive once auto is on).
+  Set them in separate calls / only set exposure while in manual.
+
+**4. What was built**
+
+* `~/camstream/exposure.sh sun|auto|status` — `sun` = manual, exposure 1,
+  gain 0; `auto` = aperture-priority (default). Works while streaming. Camera
+  forgets it on power loss.
+* `~/dronetest/spin360.py` now calls `exposure.sh sun` before starting the
+  recording/arming and `exposure.sh auto` at exit (after the recorder stops,
+  also on abort). A failed switch only prints a warning. **Not yet flown with
+  this change**; compiled and the switch tested standalone. `hop90.py`
+  unchanged.
+* State left: camera in auto, gain 0, `backlight_compensation` 1 (default
+  again after the power cycle), `camstream-rtsp` active (restarted ~00:30).
+
+**5. ND filter research** (user asked; then said every physical option was
+"too hard", so nothing is being bought/fitted for now)
+
+* User's listing "Arducam 2MP Webcam, Low Light USB Camera with Holder" maps
+  (per `~/inbox/ArducamSpecs.md`) to datasheet **B0630 inVisCam**: 1/2.8"
+  sensor, **M12-S** mount, fixed focus 3.7 mm **F2.5**, 95° D FOV, **integral
+  650 nm IR-cut** (so the "maybe no IR-cut" guess in the 11 Nov section is
+  probably wrong). The USB name is "Arducam 1080P Low Light UC684"; that it is
+  the same hardware as B0630 is NOT confirmed.
+* No ND filter is made for it; M12 lenses have no front filter thread.
+  Workable: ND gel (Lee/Rosco 0.9 / 1.2, stackable) taped or in a printed cap;
+  FPV push-on NDs only if the barrel diameter happens to match; DJI filter
+  glass or a sunglasses lens taped over the lens. Estimated need ND16–ND64.
+* `~/inbox/Arducam_2MP_Low_Light_Outdoor_Sunlight_Report.md` (uploaded by the
+  user 2026-11-12) is a generic report saying auto exposure / short manual
+  exposure should cope with sun. Measurements here contradict that for this unit.
+
+**6. Next test (needs sunlight):** fly `spin360.py` (or just sit the drone in
+sun with `exposure.sh sun`) and check the recording for white flashes. If they
+are gone, the lock stays; the washed-out look then needs shade or an ND.
+Zero-hardware advice given: fly when the cage is shaded, overcast, or late
+afternoon.
+
 ### The machine and how to reach it
 
 * Orange Pi Zero 3W, Allwinner **A733 (`sun60iw2`)**, 8 cores, 6 GB, Ubuntu,
@@ -38,6 +784,9 @@ and evidence; this section is the current truth.
   Anything else in `/etc` needs the user. (Units live in home dirs and are
   `systemctl link`ed; **`systemctl disable` on a linked unit deletes the link —
   re-`link` afterwards.**)
+* Internet check 2026-11-11 ~20:20 UTC on GL-MT3000 (192.168.9.143): up but
+  slow — 0% ping loss, 1.1.1.1 avg 175 ms and jittery (44–291), 8.8.8.8 31 ms,
+  10 MB download at ~480 KB/s (~3.9 Mbit/s). Upload not measured.
 * Addresses: Tailscale **100.92.72.14** (stable, use this), MagicDNS `orangepi`
   (does not resolve via the phone hotspot's DNS). Home Wi-Fi `TP-Link_FD78_5G`
   → 192.168.1.146. Phone hotspot `Burkephone` (Galaxy S24 Ultra) → 10.204.231.x.
@@ -97,6 +846,24 @@ Camera modes are **exclusive by decision** (`Conflicts=`), switch with
 
 ### Open items, in priority order
 
+0000. **Network for the cage demo (2026-11-12)** — see "Network audit
+   2026-11-12". MT3000 is the faulty hop; plan is Pi directly on Starlink Mini
+   Wi-Fi, then retest with light load. Also: secure the Pi's power lead;
+   repoint `sampler.sh` LAPTOP if the Surface is the MP laptop now.
+
+000. **After the cage flights (2026-11-11):** charge the pack; look at
+   `flight360_20261111_204944.mp4` for the altitude excursion at ~10 s into
+   the flight; user to say whether flight 1 landed hard. See "Cage flights".
+00. **Camera in sunlight, lecture demo 2026-11-12 am** — see "Camera
+   white-outs re-examined". Pending: (a) sunny test of the exposure lock
+   (`spin360.py` does it automatically) to see if the white flashes stop;
+   (b) the stream-freeze-after-boot fault — restart `camstream-rtsp` if the
+   picture is stuck, cause unknown; (c) washed-out picture in direct sun still
+   needs shade or an ND (user declined hardware for now); (d) user to confirm
+   the picture is fine in the lecture room.
+0. **GL-MT3000 uplink instability (2026-11-11)** — see the network audit
+   above. Waiting on the user: router log / uplink fix, or the phone-hotspot
+   test result.
 1. **Demo rules** (derived from the tailnet audit): phone **Wi-Fi OFF** for the
    whole demo so the hotspot stays on cellular; RTSP mode; UDPCl telemetry;
    `tcp_retries2 = 8` is applied. Rehearsal not yet done: Pi on hotspot, phone
@@ -128,6 +895,10 @@ Camera modes are **exclusive by decision** (`Conflicts=`), switch with
 * Camera: `lsusb` says "Microdia Wireless Mouse" — it is the camera.
   `kill -9` on a streaming process wedges the UVC device; only a replug fixes it.
   `After=dev-video0.device` hangs `systemctl start` forever on this board.
+* The "Low Light" camera cannot expose for direct sun: minimum exposure with
+  zero gain is still white. No V4L2 control or ffmpeg filter fixes it — do not
+  spend another session sweeping controls; it needs shade, an ND filter or
+  another camera.
 * MJPEG from this camera is 15 Mbit/s at 480p (fixed JPEG quality); 720p is 36.
 * Mission Planner banding: line-wrapped paste, old pipeline still alive,
   `latency=0`, RTCP timestamp rebasing, multi-slice frames — all fixed/avoided.
