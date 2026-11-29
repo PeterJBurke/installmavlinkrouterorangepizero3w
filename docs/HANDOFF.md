@@ -1,6 +1,6 @@
 # Handoff — state of play
 
-Last updated: 2026-11-28 ~19:35 UTC — **the next session starts with a fresh context window; read START HERE first** (newest item: "RESUME HERE — magnetic field survey"). Written so a fresh session (or a future you) can pick up
+Last updated: 2026-11-29 ~17:55 UTC — **the next session starts with a fresh context window; read START HERE first** (newest item: "RESUME HERE — 2026-11-29 field day"). Written so a fresh session (or a future you) can pick up
 without re-deriving anything.
 
 ---
@@ -16,6 +16,48 @@ problem re-examined from the flight video — it is NOT just clipping; see
 section. Before that (2026-11-11 ~20:50): two autonomous GUIDED flights in the
 20 ft netted cage — see "Cage flights". The camera in sunlight is still the
 open item for the 2026-11-12 morning lecture.**
+
+### RESUME HERE — 2026-11-29 field day: walking magnetic survey done, user flying test missions with Claude Code closed (written 2026-11-29 ~17:55 UTC)
+
+**What the user will do next:** swap the battery, fly test waypoint missions from Mission Planner with no Claude
+session, then bring the dataflash `.bin` logs back (`~/magnet/` or `~/flightlogs/`) and ask for further
+magnetic field analysis. Nothing is running on the Pi for this; the walking logger and its cron watchdog are removed.
+
+**Analysing the `.bin` files (plan):**
+- The controller logs what is needed: `LOG_BITMASK` 180222 (compass bit 13 set), `LOG_BACKEND_TYPE` 1,
+  `LOG_DISARMED` 0 (so logs only cover armed time). Read-back 2026-11-29 ~17:50 UTC, before the battery swap.
+- Use `MAG` (field), `GPS`/`POS` (position), `ATT`, `BARO`, `BAT`, `RCOU`. Analysis venv with numpy, matplotlib,
+  fpdf2: `~/magnet/venv`. pymavlink is only in `~/dronefly-env`; install it into `~/magnet/venv` to read `.bin`.
+- `COMPASS_MOTCT` is 0 (no motor compensation), so in-flight field = ambient + motor/ESC interference. The walking
+  survey is the motors-off baseline (about 453 mG). Compare flight `|B|` against it, and regress the difference on
+  throttle (`RCOU`); battery current is uncalibrated, so use it only as a relative signal.
+- Reuse `~/magnet/walk/analyze.py` (2 m cells, level split, heading-offset fit, map figures) and
+  `~/magnet/walk/report.py` (Markdown with embedded images + PDF into `~/inbox/`).
+
+**Walking survey results (2026-11-29 17:33–17:39 UTC, disarmed, hand-carried):**
+- Passes at 3, 6, 9 ft by the user's own estimate (barometer steps were about 3 ft then 2 ft). Perimeter plus
+  crossings over about 20 m x 21 m; compass 10 Hz, GPS 5 Hz, no gaps through a Wi-Fi drop.
+- Field is uniform: level means 451.5 / 454.4 / 454.1 mG; 2 m cells differ by about 1.5 mG (1 sd); repeat
+  crossings agree to about 1.0 mG. Weak repeatable pattern: about 2 mG low in the NW, 2–4 mG high in the SW.
+- **The resting spot read 501 mG before pick-up and 495 mG after set-down**, about 10% above the carried field,
+  changing within 2 s of pick-up. What the drone was sitting on or near was NOT identified (asked the user; no
+  answer yet). Advice given: do not arm or take off from that spot until known.
+- Compass calibration is good: leftover heading-dependent error about 2 mG. One compass in use
+  (`COMPASS_DEV_ID` 855297, external), offsets 166.6 / -118.3 / 11.8, calibrated by the user at about 6 ft mid-field.
+- Files: `~/magnet/walk/` (raw `walk_20261129_173057.jsonl`, `markers.csv`, `walklog.py`, `load.py`, `analyze.py`,
+  `report.py`, `out/`); reports `~/inbox/magnetic-walk-survey-2026-11-29.md` and `.pdf`.
+- To the controller this session: telemetry stream requests (SET_MESSAGE_INTERVAL, not persistent) and parameter
+  reads only. No parameter writes, no mission change, never armed.
+
+**Network audit (2026-11-29 ~17:17 UTC, Starlink Wi-Fi "BurkeStarlink", report `~/inbox/network-audit-2026-11-29.md`):**
+- Internet and tailnet fine (34 ms, 0.8% loss, direct LAN path to `win11surfacepro` 100.109.85.83).
+- **Wi-Fi link is weak: -77 to -81 dBm, 13–22 Mbit/s link rate, about 9 down / 8 up Mbit/s.** The user reports the
+  Orange Pi antenna may be broken at the board connector; not repaired. Expect link drops in flight.
+- Claude Code runs inside tmux on the Pi, so the session survived the drop during the walk.
+
+**Still open:** battery failsafes disabled and current sensor uncalibrated (unchanged); ground-station-loss and
+RC-loss failsafe settings not read this session (offered, not taken up); the 2026-11-28 survey mission below is
+uploaded but, as far as this file knows, not yet flown.
 
 ### RESUME HERE — magnetic field survey, mission uploaded, user flies 2026-11-29 (updated 2026-11-28 ~19:40 UTC)
 
