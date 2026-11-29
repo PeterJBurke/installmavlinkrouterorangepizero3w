@@ -17,6 +17,68 @@ section. Before that (2026-11-11 ~20:50): two autonomous GUIDED flights in the
 20 ft netted cage — see "Cage flights". The camera in sunlight is still the
 open item for the 2026-11-12 morning lecture.**
 
+### RESUME HERE — 2026-11-29 test flight analysed, user about to fly the survey mission with Claude Code shut down (written 2026-11-29 ~18:45 UTC)
+
+**Where we are:** the user flew a simple waypoint test, sent five logs, got a
+"yes, fly the survey" verdict, and is now shutting this machine down, changing
+the battery, flying the 90-item survey mission, then powering up and sending
+the new `.bin`. **Next job on restart: analyse that `.bin` and build the field
+map** (analysis plan is in the 2026-11-28 section below).
+
+**How the logs arrive:** the user runs, on the Windows laptop,
+`scp C:\Users\pjbca\Downloads\* orangepi@orangepi:inbox/` (tailnet name, no IP).
+Mission Planner's USB download saved the logs as `1.bin` ... `5.bin` in
+Downloads. Expect the survey log as a new numbered `.bin` in `~/inbox/`; copy
+it to `~/magnet/flightlogs/<date>/`. Older logs will be re-sent with it —
+identify the survey flight by its `Mission: N` messages (90 items).
+
+**Logs from today, in `~/magnet/flightlogs/2026-11-29/`:**
+* `5.bin` — the test flight (273 s log). Loiter hop to 6.4 m + RTL, a short
+  0.8 m hop, then AUTO: takeoff 5 m, 2 waypoints, RTL, 37 s airborne. The
+  mission on the controller was the old 4-item one, **so the survey mission
+  had been overwritten and the user must load it again** (told to load
+  `~/inbox/MagnetWaypointTest.txt`, which is their Mission Planner save of the
+  survey mission: all 90 items match `~/magnet/magsurvey.waypoints` in every
+  coordinate and altitude; only unused fields and the home point differ).
+* `1.bin`–`4.bin` — older bench and cage sessions (2 and 4 are 80 min each),
+  not analysed beyond a summary; `2.bin` was used for barometer drift.
+
+**Test flight numbers (AUTO segment of `5.bin`):** horizontal position error
+max 0.18 m; altitude error max 0.21 m; vibration max 5.0 (Y), no clipping;
+compass healthy, |B| 452–464 mG in flight and 454–466 mG on the ground at the
+field (agrees with the walk survey's ~453 mG); 18–20 sats, HDOP 1.0–1.4; EKF
+variances all well under 0.5; no ERR messages; hover throttle 0.34–0.36.
+Battery: 8.25 V resting at start, 7.73–7.89 V under load, 7.98 V at the end;
+logged current ~8 A and 352 mAh used (current sensor is uncalibrated, do not
+trust these two).
+
+**Risks told to the user (all still open):**
+1. Endurance unproven: longest continuous flight today was 50 s; the survey is
+   about 10 min by estimate. Battery failsafes are off (`BATT_FS_*_ACT`=0,
+   `BATT_LOW_VOLT`=6.1). User was told to pick their own abort voltage.
+2. Barometer drift: about 0.7 m per 10 min on the bench (`2.bin`, 6 m over
+   83 min). The 1.5 m and 2.5 m layers are flown last, so the 1.5 m layer may
+   really be under 1 m. User told to be ready on the mode switch.
+3. Survey waypoints are 3.0–3.2 m inside the polygon fence (checked against
+   the FNCE records in `5.bin`; polygon unchanged). Breach action is land.
+
+**Changed since the 2026-11-28 read:** `FENCE_ALT_MAX` is now 15 (was 25); not
+changed by Claude. Survey top layer is 10 m, so it still fits.
+
+**Walk-survey oddity explained:** the 495–501 mG "resting spot" reading was the
+drone sitting on the user's desk next to a laptop and a battery bank (user,
+2026-11-29). Likely cause, not measured. Nothing wrong at the field.
+
+**Tools:** `~/magnet/flightlogs/scripts/` — `overview.py` (modes, arming,
+messages per log), `detail.py` (extract to pickle + key params), `stats.py`
+(tracking, vibration, battery, compass, EKF per segment; segment times are
+hard-coded for `5.bin`), `fence.py` (waypoints vs logged fence), `baro.py`.
+Run with `~/dronefly-env/bin/python -I` (has pymavlink, no numpy or
+matplotlib); `~/magnet/venv` has numpy and matplotlib but no pymavlink — for the
+map, install pymavlink into `~/magnet/venv` or export CSV from dronefly-env.
+
+**Nothing was sent to the flight controller in this session.**
+
 ### RESUME HERE — 2026-11-29 field day: walking magnetic survey done, user flying test missions with Claude Code closed (written 2026-11-29 ~17:55 UTC)
 
 **What the user will do next:** swap the battery, fly test waypoint missions from Mission Planner with no Claude
