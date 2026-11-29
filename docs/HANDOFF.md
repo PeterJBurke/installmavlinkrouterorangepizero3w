@@ -1,6 +1,6 @@
 # Handoff — state of play
 
-Last updated: 2026-11-29 ~17:55 UTC — **the next session starts with a fresh context window; read START HERE first** (newest item: "RESUME HERE — 2026-11-29 field day"). Written so a fresh session (or a future you) can pick up
+Last updated: 2026-11-29 ~19:15 UTC — **the next session starts with a fresh context window; read START HERE first** (newest item: "RESUME HERE — 2026-11-29 survey mission FLOWN"). Written so a fresh session (or a future you) can pick up
 without re-deriving anything.
 
 ---
@@ -16,6 +16,73 @@ problem re-examined from the flight video — it is NOT just clipping; see
 section. Before that (2026-11-11 ~20:50): two autonomous GUIDED flights in the
 20 ft netted cage — see "Cage flights". The camera in sunlight is still the
 open item for the 2026-11-12 morning lecture.**
+
+### RESUME HERE — 2026-11-29 survey mission FLOWN, data good, flying finished for the day (written 2026-11-29 ~19:15 UTC)
+
+**Where we are:** the survey flight is done and the user was told "yes, wrap up
+flights". They are going home to continue the analysis. **Next job: a
+per-waypoint field map and a written report** (like the walking-survey report
+in `~/inbox/magnetic-walk-survey-2026-11-29.{md,pdf}`). Neither exists yet.
+This section supersedes the "about to fly" section below.
+
+**The log:** `~/magnet/flightlogs/2026-11-29/6.bin` (17.6 MB, 1064 s; arrived
+in `~/inbox/` as `6 12-31-1979 4-00-00 PM.bin`; the other `N 12-31-1979...bin`
+files there are byte-identical re-sends of `2.bin`–`5.bin`). Log times:
+* 9.7–155 s: Loiter flight, 140 s airborne, up to 13.2 m.
+* 217 s: "Flight plan received" — the survey mission was loaded.
+* 314–927 s: **the survey in AUTO: 607 s airborne, every item 1–89 reached,
+  landed by the mission's own Land, no ERR messages.**
+* 964–1049 s: a second Loiter flight, 85 s, up to 4 m.
+
+**Survey flight quality (AUTO segment):** horizontal position error median
+0.05 m, max 0.33 m; altitude error p95 0.08 m (max 0.81 m, during layer
+changes); vibration max 4.4, no clipping; compass healthy throughout; 21–25
+sats, HDOP 0.9–1.2; EKF variances max SV 0.76, others under 0.15; closest
+approach to the polygon fence 2.9 m, no breach; hover throttle 0.36.
+
+**Field result (earth frame, attitude-corrected, samples within 0.3 m of each
+layer, log time 372–893 s):**
+
+| Layer (m) | \|B\| mG | Samples |
+|---|---|---|
+| 10 | 457.6 ± 2.0 | 727 |
+| 7 | 459.7 ± 2.1 | 680 |
+| 5 | 460.3 ± 2.0 | 774 |
+| 3.5 | 460.1 ± 1.9 | 763 |
+| 2.5 | 460.8 ± 2.1 | 722 |
+| 1.5 | 461.7 ± 2.2 | 857 |
+
+Inclination 56.0° ± 0.4 and declination about 6.9° ± 0.7 at every layer; box
+covered about 10 m (E) × 13 m (N). No anomaly. The 4 mG rise from 10 m to
+1.5 m is in the data but is **not** established as a ground effect. Accuracy
+limit: during the 360° spin at 10 m the horizontal components moved about
+±17 mG with heading (N 239 ± 17, E 47 ± 16), i.e. residual compass offset;
+|B| itself stayed 457.8 ± 2.3. Correlation of |B| with logged current 0.33
+(current barely varied, 8.5 ± 0.3 A, so motor interference is not separated).
+Logged CTUN altitude sits about 0.25 m above each commanded layer (desired
+altitude shows the same offset), so heights above takeoff are as planned.
+Not yet done: per-waypoint breakdown, comparison with the walk survey (~453 mG)
+point by point, figures.
+
+**Battery — charge before any flight:** 8.21 V resting at log start, 7.90 V
+before the survey, 7.03 V minimum and 7.17 V at the end of the survey under
+load, 6.52 V minimum in the last Loiter flight, **6.75 V resting at log end**
+(2S, about 3.37 V per cell). `BATT_LOW_VOLT` is 6.1 and the battery failsafes
+are still off. The endurance risk is now measured: about 14 min of flying
+across three flights took the pack from 8.21 V to 6.75 V resting.
+
+**Earlier risks, outcome:** endurance — survey completed, see battery above;
+barometer drift — the 1.5 m layer was flown and logged at a steady height, no
+ground contact; fence margin — 2.9 m minimum, as planned.
+
+**Tools:** `~/magnet/flightlogs/scripts/survey6.py` is the analysis that
+produced the numbers above (segment times hard-coded for `6.bin`). Run
+`detail.py 6.bin out.pkl` first, then `survey6.py out.pkl`, both with
+`~/dronefly-env/bin/python -I`. The pickle was in a scratch directory and is
+gone after a reboot; regenerate it (about a minute).
+
+**Nothing was sent to the flight controller in this session.** The controller
+now holds the 90-item survey mission (loaded by the user at log time 217 s).
 
 ### RESUME HERE — 2026-11-29 test flight analysed, user about to fly the survey mission with Claude Code shut down (written 2026-11-29 ~18:45 UTC)
 
