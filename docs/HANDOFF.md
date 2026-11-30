@@ -1,6 +1,6 @@
 # Handoff — state of play
 
-Last updated: 2026-11-29 ~19:15 UTC — **the next session starts with a fresh context window; read START HERE first** (newest item: "RESUME HERE — 2026-11-29 survey mission FLOWN"). Written so a fresh session (or a future you) can pick up
+Last updated: 2026-11-30 ~00:20 UTC — **the next session starts with a fresh context window; read START HERE first** (newest item: "RESUME HERE — 2026-11-30 magnetic reports DONE and sent"). Written so a fresh session (or a future you) can pick up
 without re-deriving anything.
 
 ---
@@ -16,6 +16,110 @@ problem re-examined from the flight video — it is NOT just clipping; see
 section. Before that (2026-11-11 ~20:50): two autonomous GUIDED flights in the
 20 ft netted cage — see "Cage flights". The camera in sunlight is still the
 open item for the 2026-11-12 morning lecture.**
+
+### RESUME HERE — 2026-11-30 magnetic reports DONE and sent; purpose is the NEW cage (written 2026-11-30 ~00:20 UTC)
+
+**Where we are:** the analysis and write-ups are finished and the user has
+emailed colleagues the cage-vs-field summary. No flying or analysis is owed.
+This section supersedes "Next job: a per-waypoint field map and a written
+report" in the section below.
+
+**Why the user cares (stated 2026-11-30):** a new, larger flight cage is to be
+built in the open field. The existing 20 ft cage stands on a concrete slab with
+rebar (user's statement). The user wants the builders not to "poison" the field
+of the new cage with magnetic material. Lead with cage vs field. **The user does
+not trust the walk survey** ("i do not trust walk") and rejected a summary built
+on walk vs flight; leave the walk out of colleague-facing material unless asked.
+Students report compass trouble in the 20 ft cage; the user plans to collect
+their cage and ARC logs for analysis, so expect more `.bin` files.
+
+**Deliverables, all in `~/inbox/`:**
+* `cage-vs-field-magnetic-summary-2026-11-30.{pdf,md}` — THE colleague document
+  (sent): one-page summary + 3 pages of flight plots. Flight logs only.
+* `magnetic-field-report-2026-11-29.pdf` — full 10-page report written to the
+  user (BLUF, cage comparison, file list); `.md` and `-md.zip` are the
+  colleague-voice Markdown versions of it.
+* `walk-vs-flight-motor-corrected-2026-11-29.pdf` — walk vs flight maps with the
+  motor field subtracted and standard-deviation error bars (8 pages).
+* `walk-vs-flight-{1-absolute,2-deviation,3-overlap}.png` — the earlier,
+  uncorrected maps (superseded by the PDF above).
+
+**Code and data, in `~/magnet/report/`** (run with `~/magnet/venv/bin/python`;
+`extract.py` alone needs `~/dronefly-env/bin/python -I` for pymavlink):
+* `extract.py` — one `.bin` -> `data/<name>.pkl` (MAG, ATT, CTUN, POS, GPS, BAT,
+  RCOU, MODE, ARM, MSG, FNCE, CMD, VIBE + params). 22 logs extracted; `jobs.txt`
+  lists source -> pickle name.
+* `analyze.py` — calibration handling, per-session statistics, figures
+  `out/f1..f9`, numbers in `out/results.json`. `report.py` builds the full PDF,
+  `report_md.py` the colleague Markdown.
+* `wvf_corrected.py` + `wvf_pdf.py` — motor-field estimate, corrected maps, PDF.
+  `walk_vs_flight.py` is the earlier uncorrected version (made by a subagent).
+* `cage_onepage.py` — the colleague summary (PDF + MD). `onepage.py` is the
+  rejected walk-vs-flight one-pager; its output was deleted.
+
+**Which log is what** (the controller has no clock; dates come from GPS
+day-of-week/time in the log plus the folder it arrived in):
+* Open field, 2026-11-29: `~/magnet/flightlogs/2026-11-29/5.bin` (test), `6.bin` (survey).
+* Cage, 2026-11-12 (Thursday 20:30-00:21 UTC): same folder, `1.bin`-`4.bin`.
+* Cage, 2026-09-14: `~/inbox/16Sept2026/` logs 5, 6. Cage, a Thursday (17 or 24
+  Sep): `~/inbox/25Sept2026LogFiles/` logs 3, 4. Cage, 2026-09-25: logs 6-9
+  there, plus `~/inbox/26Sept2026/log_010.bin` (late session, reads 7% high).
+* Not used: no-GPS-fix logs (16Sept 1-4, 25Sept 1-2), and 25Sept log 5, whose
+  GPS position is in the open field, not the cage.
+* Cage GPS position is about 26 m west and 30 m south of the survey box centre.
+
+**Results (flight logs, common gain):**
+* Open field: 455 mG on the ground, 458-460 mG flying; under 1 mG change between
+  resting spots; 2 m cells within a layer differ by 0.5-1.0 mG; six layers
+  457.6 (10 m) to 461.7 mG (1.5 m), i.e. about 0.4 mG/m stronger toward the
+  ground, not a time or battery effect (10 m read 457.7 at the start, 458.3 at
+  the end). Low layers are 2-3 mG stronger toward the south, fading above 3.5 m.
+* Cage: 442-449 mG at throttle zero and 441-452 mG flying in four of five
+  sessions (roughly 1-4% lower); 5-9 mG change between resting spots; in-flight
+  scatter 6.8 mG against 2.5 mG. Two rests on 25 Sep read about 421 mG (possibly
+  against the cage roof; barometer was faulty, not certain).
+* Motor field: 4.9 +/- 2.5 mG at hover along body-down (13.7 mG per unit
+  throttle), from 9 take-off/landing transitions; `5.bin` gives about 3 mG and
+  `6.bin` about 7.5 mG, cause unknown. Corrected flight layers 453.6-457.6 mG.
+
+**Gotchas found (do not re-derive):**
+* **Three compass calibrations.** `COMPASS_SCALE` is 0 (not applied) in the
+  September logs, 1.064 on 12 Nov, 0.993 on 29 Nov; offsets 207.8/-130.4/25.0,
+  166.8/-111.5/20.9, 166.6/-118.3/11.8. Compare sessions only after putting them
+  on one gain (multiply logged field by 0.993/scale). Applying the 29 Nov
+  calibration in full to September data gives an implausible 408-419 mG, so the
+  hard-iron offsets really changed between September and November.
+* The gain undo assumes ArduPilot applies offsets, then scale, then the
+  diagonal/off-diagonal matrix. From memory; NOT checked against source.
+* **Compass looks tilted about 4 deg in pitch relative to the autopilot**
+  (inference): the levelled horizontal field traces a circle off-centre by
+  23-26 mG forward in both walk and flight spin, while |B| barely changes with
+  heading. Circle radius (true horizontal field) 241-246 mG and dip about
+  58 deg, matching the model (242 mG, 58.4 deg). The "dip 56.0 deg" figures in
+  the reports are before this correction.
+* Where the 12 Nov calibration was done is unknown (asked, no answer). Its 7%
+  gain difference means the raw field at that spot was about 7% weaker than at
+  the 29 Nov mid-field spot.
+* Horizontal motor-field components cannot be measured from transitions: 1 deg
+  of heading change moves them about 4 mG.
+* Model Earth field used: pymavlink 2.4.50 table, 461.4 mG, dip 58.37 deg,
+  declination 11.30 deg.
+
+**Open, if the user comes back to it:**
+1. Settle the cage level: one calibration left untouched, one minute props-off
+   at the field centre and at 4-5 spots on the cage floor. Same procedure on a
+   grid of spots before and after the new cage is built.
+2. Analyse student cage/ARC logs when they arrive (reuse `extract.py` and the
+   gain handling in `analyze.py`).
+3. Cause of the ground-level gradient in the field is not identified.
+
+**User preferences learned this session:** scp commands use the tailnet name,
+never the IP (`scp orangepi@orangepi:inbox/<file> C:\Users\pjbca\Downloads\`);
+for edits to the user's own text, list the words to change, do not rewrite;
+error bars on plots are standard deviations of the samples.
+
+**Nothing was sent to the flight controller in this session.** Battery
+failsafes are still disabled and the current sensor is still uncalibrated.
 
 ### RESUME HERE — 2026-11-29 survey mission FLOWN, data good, flying finished for the day (written 2026-11-29 ~19:15 UTC)
 
